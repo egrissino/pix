@@ -23,24 +23,26 @@ A self-hosted photo and video library: a Python server plus a web UI written in 
 
 ## Run
 
-Requirements: Docker and docker-compose.
+Requirements: Docker, docker-compose, and a reverse proxy such as Nginx Proxy Manager running in Docker.
 
 ```sh
+cp .env.example .env    # set PROXY_NETWORK to the proxy's Docker network (see `docker network ls`)
 docker-compose up -d --build
 ```
 
-Open `http://127.0.0.1:2283` and create the admin account. Run the same command again after updating the code.
+The server container is named `pix-server` and joins the proxy's network, so point the proxy host at `http://pix-server:2283` with websocket support on. Open the site and create the admin account. Run `docker-compose up -d --build` again after updating the code.
 
 Media is stored in the `media` volume and the database in the `pgdata` volume. Back up both.
 
 ### Configuration
 
-Settings are read from an optional `.env` file next to `docker-compose.yml` (see `.env.example`):
+Settings are read from the `.env` file next to `docker-compose.yml` (see `.env.example`):
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `PROXY_NETWORK` | none, required | Existing Docker network of the reverse proxy. `pix-server` joins it. |
 | `DB_PASSWORD` | `pix` | Postgres password. The database is only reachable inside the compose network. |
-| `PIX_BIND` | `127.0.0.1` | Host address the server is published on. Set `0.0.0.0` to reach it from the LAN. |
+| `PIX_BIND` | `127.0.0.1` | Host address the server is also published on, for direct access from the host. |
 | `PIX_PORT` | `2283` | Host port the server is published on. |
 | `EXTERNAL_LIBRARY_PATH` | `./external` | Host folder mounted read-only at `/external`. External libraries can only import from inside it. |
 

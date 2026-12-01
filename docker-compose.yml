@@ -5,6 +5,7 @@ x-app: &app
     PIX_DATABASE_URL: postgresql://pix:${DB_PASSWORD:-pix}@database:5432/pix
     PIX_REDIS_URL: redis://redis:6379/0
     PIX_MEDIA_LOCATION: /data
+    FORWARDED_ALLOW_IPS: "*"
   volumes:
     - media:/data
     - ./models:/app/models:ro
@@ -17,8 +18,12 @@ x-app: &app
 services:
   server:
     <<: *app
+    container_name: pix-server
     ports:
       - "${PIX_BIND:-127.0.0.1}:${PIX_PORT:-2283}:2283"
+    networks:
+      - default
+      - proxy
 
   worker:
     <<: *app
@@ -41,3 +46,8 @@ services:
 volumes:
   media: {}
   pgdata: {}
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:?set PROXY_NETWORK in .env to the Docker network Nginx Proxy Manager is on}
