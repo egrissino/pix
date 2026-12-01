@@ -1,0 +1,83 @@
+# Pix
+
+A self-hosted photo and video library: a Python server plus a web UI written in plain HTML, CSS and JavaScript with no build step.
+
+- **Server:** FastAPI + asyncpg + arq (Redis job queue). Images are processed with libvips, metadata is read with exiftool, and video is handled by ffmpeg. Smart search uses a CLIP model run with ONNX Runtime and stored in Postgres with pgvector.
+- **Web UI:** static ES modules and CSS in `static/`, served by the same server. There is no Node, no npm and no bundler.
+- **Single origin:** every page, script, style and image comes from the server itself. Every response carries `Content-Security-Policy: default-src 'self'`.
+- **No outbound connections:** the server and worker refuse any network connection or DNS lookup except to their own Postgres and Redis (`server/egress.py`).
+
+## Features
+
+- Upload by button or drag-and-drop, with per-user duplicate detection (also checked in the browser before uploading, when the page is served over HTTPS or localhost)
+- External libraries: import photos that already sit in a folder on the server (read-only), rescanned nightly. Missing files go offline into the trash and come back if the file reappears
+- Storage template: optionally organize uploaded originals into date-based folders, e.g. `{{y}}/{{y}}-{{MM}}-{{dd}}/{{filename}}`
+- EXIF metadata (date and timezone, camera, exposure, GPS), thumbnails and previews, and video transcoding to H.264 when the browser can't play the original
+- Live Photos: the still and its motion clip are paired automatically (Apple content identifier, or same name and time); the clip plays from the viewer
+- Timeline grouped by month and day with blurred placeholders while thumbnails load, a full-screen viewer, favorites, archive, and trash with automatic purge
+- Albums shared with other users as editors or viewers
+- Share links for an album or selected photos, with optional password, expiry, no-download and hidden-metadata settings, plus a QR code
+- Search by file name and metadata, plus smart search by description ("dog on a beach")
+- Admin: users and quotas, job status and reprocessing, settings, statistics
+- Account: profile, password, API keys, signed-in devices
+
+## Run
+
+Requirements: Docker and docker-compose.
+
+```sh
+docker-compose up -d --build
+```
+
+Open `http://127.0.0.1:2283` and create the admin account. Run the same command again after updating the code.
+
+Media is stored in the `media` volume and the database in the `pgdata` volume. Back up both.
+
+### Configuration
+
+Settings are read from an optional `.env` file next to `docker-compose.yml` (see `.env.example`):
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DB_PASSWORD` | `pix` | Postgres password. The database is only reachable inside the compose network. |
+| `PIX_BIND` | `127.0.0.1` | Host address the server is published on. Set `0.0.0.0` to reach it from the LAN. |
+| `PIX_PORT` | `2283` | Host port the server is published on. |
+| `EXTERNAL_LIBRARY_PATH` | `./external` | Host folder mounted read-only at `/external`. External libraries can only import from inside it. |
+
+### Smart search model
+
+Smart search needs the CLIP model in `models/`, which is mounted read-only into the containers. Everything else works without it. Fetching it is a one-time download of about 600 MB from Hugging Face, and the only step that contacts the internet; the running app never does. On an offline host, copy an existing `models/` folder instead.
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install huggingface_hub
+.venv/bin/python scripts/fetch_models.py
+docker-compose restart server worker
+```
+
+To bring in iCloud Photos through a Mac, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
+
+## Layout
+
+```
+docker-compose.yml    server, worker, Postgres (pgvector) and Valkey
+Dockerfile            image for the server and worker
+requirements.txt      Python dependencies
+server/               server package
+  api/                  HTTP routes (auth, assets, timeline, albums, shared links, search, admin, ...)
+  media/                exiftool metadata, libvips thumbnails, ffmpeg video
+  ml/clip.py            CLIP image/text encoder (ONNX Runtime)
+  migrations/           SQL migrations, applied in order at startup
+  jobs.py, worker.py    background jobs (arq)
+  egress.py             outbound-connection guard
+  storage_template.py   date-based folder layout for originals
+  security.py           CSP and security headers
+static/               web UI (index.html, css/, js/)
+scripts/              smart-search model download
+docs/                 setup guides
+models/               CLIP model files
+```
+
+## License
+
+See `LICENSE`.

@@ -1,0 +1,43 @@
+x-app: &app
+  image: pix:latest
+  build: .
+  environment:
+    PIX_DATABASE_URL: postgresql://pix:${DB_PASSWORD:-pix}@database:5432/pix
+    PIX_REDIS_URL: redis://redis:6379/0
+    PIX_MEDIA_LOCATION: /data
+  volumes:
+    - media:/data
+    - ./models:/app/models:ro
+    - ${EXTERNAL_LIBRARY_PATH:-./external}:/external:ro
+  depends_on:
+    - database
+    - redis
+  restart: unless-stopped
+
+services:
+  server:
+    <<: *app
+    ports:
+      - "${PIX_BIND:-127.0.0.1}:${PIX_PORT:-2283}:2283"
+
+  worker:
+    <<: *app
+    command: ["arq", "server.worker.WorkerSettings"]
+
+  database:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: pix
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-pix}
+      POSTGRES_DB: pix
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  redis:
+    image: valkey/valkey:8
+    restart: unless-stopped
+
+volumes:
+  media: {}
+  pgdata: {}
