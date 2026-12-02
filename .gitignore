@@ -7,3 +7,8 @@ models/
 library/
 external/
 AGENTS**
+ios/*.xcodeproj/
+ios/PixBackup/Info.plist
+ios/build/
+xcuserdata/
+.DS_Store

@@ -1,0 +1,35 @@
+name: PixBackup
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PixBackup:
+    type: application
+    platform: iOS
+    sources:
+      - PixBackup
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${PIX_BUNDLE_ID}
+        DEVELOPMENT_TEAM: ${PIX_TEAM_ID}
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_PREVIEWS: NO
+    info:
+      path: PixBackup/Info.plist
+      properties:
+        CFBundleDisplayName: Pix Backup
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSPhotoLibraryUsageDescription: Pix Backup reads your photo library to copy new photos and videos to your Pix server. Nothing on your phone is changed or deleted.
+        UIBackgroundModes:
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).backup

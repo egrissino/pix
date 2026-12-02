@@ -1,0 +1,84 @@
+evan@evanspowerpc:~/Documents/Programming/pix$ ./test.sh 
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+2026-12-02 22:14:55 INFO     Processing user: evangrissinollb@gmail.com
+2026-12-02 22:14:55 DEBUG    Authenticating...
+2026-12-02 22:14:55 DEBUG    Using session file /data/session/evangrissinollbgmailcom.session
+2026-12-02 22:14:55 INFO     Session file does not exist
+iCloud Password for evangrissinollb@gmail.com:
+2026-12-02 22:15:17 DEBUG    Authenticating as evangrissinollb@gmail.com
+2026-12-02 22:15:18 DEBUG    Signed in to iCloud
+2026-12-02 22:15:18 INFO     Two-factor authentication is required (2fa)
+2026-12-02 22:15:19 DEBUG    2FA push notification triggered
+  a: (***) ***-**19
+Please enter two-factor authentication code or device index (a) to send SMS with a code: 902138
+2026-12-02 22:15:29 DEBUG    Code verification successful.
+2026-12-02 22:15:30 INFO     Great, you're all set up. The script can now be run without user interaction until 2FA expires.
+You can set up email notifications for when the two-factor authentication expires.
+(Use --help to view information about SMTP options.)
+2026-12-02 22:15:30 INFO     Authentication completed successfully
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3
+[notice] To update, run: pip install --upgrade pip
+2026-12-02 22:15:33 INFO     Processing user: evangrissinollb@gmail.com
+2026-12-02 22:15:33 DEBUG    Authenticating...
+2026-12-02 22:15:33 DEBUG    Using session file /data/session/evangrissinollbgmailcom.session
+2026-12-02 22:15:33 DEBUG    Read cookies from /data/session/evangrissinollbgmailcom
+2026-12-02 22:15:33 DEBUG    Checking session token validity
+2026-12-02 22:15:33 DEBUG    Checking session token validity
+2026-12-02 22:15:33 ERROR    Authentication required for Account. (421)
+2026-12-02 22:15:33 DEBUG    Invalid authentication token
+2026-12-02 22:15:33 DEBUG    Invalid authentication token, will log in from scratch.
+2026-12-02 22:15:33 DEBUG    Password Provider did not give any data
+2026-12-02 22:15:33 ERROR    Cannot log in as evangrissinollb@gmail.com: the saved session is missing or no longer valid, and no password was provided. Run icloudpd with a password provider that can supply the password to sign in again.
+2026-12-02 22:15:33 DEBUG    Sign-in requests and responses (for a bug report):
+2026-12-02 22:15:33 DEBUG    {
+  "request": {
+    "method": "POST",
+    "url": "https://setup.icloud.com/setup/ws/1/validate",
+    "headers": {
+      "Origin": "https://www.icloud.com",
+      "Referer": "https://www.icloud.com/"
+    },
+    "cookies": {
+      "X-APPLE-UNIQUE-CLIENT-ID": "OBFUSCATED-1561501804",
+      "X-APPLE-WEBAUTH-USER": "OBFUSCATED-4293985741",
+      "X-APPLE-WEBAUTH-REPAIR": "OBFUSCATED-3595376289",
+      "X_APPLE_WEB_KB-2XZYD1PDYFUR2XXLLJ_UXFLVW4U": "OBFUSCATED-1629369046",
+      "X-APPLE-WEBAUTH-HSA-TRUST": "OBFUSCATED-496972484"
+    }
+  },
+  "response": {
+    "status_code": 421,
+    "headers": {
+      "Content-Type": "application/json; charset=UTF-8",
+      "x-apple-user-partition": "OBFUSCATED-2568717232",
+      "X-Apple-Request-UUID": "OBFUSCATED-3470018616",
+      "X-Apple-Edge-Response-Time": "OBFUSCATED-1790921346"
+    },
+    "cookies": {},
+    "content": {
+      "success": false,
+      "trustTokens": [
+        "HSARMTKNSRVXWFlaf20vQUMiMYjoMmsfBVYqKreLCdHq1oApUZlhZBbe+254CU4WDSgYv5aWgTCxmIIW4r3OqQyU0NyQpsOhQPLHY5Kix5sApawIUuVuV5NQyCTsihwzuKntJYJYtGtOqxtElzWmRmt0+GOTdn9m/R4jg5bhS/Qg6Ycq1aWy8u62OnOn844BypgCjI8ERwc=SRVX"
+      ],
+      "requestInfo": [
+        {
+          "country": "US",
+          "timeZone": "EST",
+          "region": "TN"
+        }
+      ],
+      "configBag": {
+        "urls": {},
+        "accountCreateEnabled": true
+      },
+      "error": "Missing X-APPLE-WEBAUTH-TOKEN cookie"
+    }
+  }
+}
+ERROR: /tmp/staticx-nacmDD/icloudpd appears to have been moved or deleted since this application was launched. Continouation from this state is impossible. Exiting now.
+exit=1

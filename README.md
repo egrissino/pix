@@ -57,7 +57,7 @@ docker-compose restart server worker
 
 For HTTPS on the LAN with a private certificate authority, see [docs/lan-https-setup.md](docs/lan-https-setup.md).
 
-To bring in iCloud Photos through a Mac, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
+To back up an iPhone's library automatically, build the app in [ios/](ios/README.md). To bring in iCloud Photos through a Mac, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
 
 ## Layout
 
@@ -77,6 +77,7 @@ server/               server package
 static/               web UI (index.html, css/, js/)
 scripts/              smart-search model download
 docs/                 setup guides
+ios/                  iPhone backup app (Swift, see ios/README.md)
 models/               CLIP model files
 ```
 
