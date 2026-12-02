@@ -227,16 +227,16 @@ To stop it: `launchctl bootout gui/$(id -u)/app.pix.sync`.
 3. **Create and scan.** The first scan hashes every file, so a large library takes a while. Progress shows on the Jobs tab.
 4. Libraries rescan every night at 02:30 (Administration → Settings → External libraries). To pick up changes sooner, press **Scan**.
 
-Optional: trigger a scan straight after each hourly sync. Create an API key for an admin user (Account → API keys). On the server, find the library id:
+Optional: trigger a scan straight after each hourly sync. Create an API key for an admin user (Account → API keys). Find the library id from any machine that trusts the Pix certificate:
 
 ```sh
-curl -s -H "x-api-key: <ADMIN_API_KEY>" http://127.0.0.1:2283/api/libraries
+curl -s -H "x-api-key: <ADMIN_API_KEY>" https://pix.com/api/libraries
 ```
 
 Then add this to the end of `~/bin/pix-sync.sh` on the Mac:
 
 ```sh
-curl -fsS -X POST -H "x-api-key: <ADMIN_API_KEY>" "http://pix-server.lan:2283/api/libraries/<LIBRARY_ID>/scan"
+curl -fsS -X POST -H "x-api-key: <ADMIN_API_KEY>" "https://pix.com/api/libraries/<LIBRARY_ID>/scan"
 ```
 
 This stores an admin credential on the Mac. Skip it if the nightly scan is soon enough.

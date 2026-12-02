@@ -30,7 +30,7 @@ cp .env.example .env    # set PROXY_NETWORK to the proxy's Docker network (see `
 docker-compose up -d --build
 ```
 
-The server container is named `pix-server` and joins the proxy's network, so point the proxy host at `http://pix-server:2283` with websocket support on. Open the site and create the admin account. Run `docker-compose up -d --build` again after updating the code.
+The server container is named `pix-server` and joins the proxy's network without publishing any port on the host, so point the proxy host at `http://pix-server:80` with websocket support on. Open the site and create the admin account. Run `docker-compose up -d --build` again after updating the code.
 
 Media is stored in the `media` volume and the database in the `pgdata` volume. Back up both.
 
@@ -42,8 +42,6 @@ Settings are read from the `.env` file next to `docker-compose.yml` (see `.env.e
 | --- | --- | --- |
 | `PROXY_NETWORK` | none, required | Existing Docker network of the reverse proxy. `pix-server` joins it. |
 | `DB_PASSWORD` | `pix` | Postgres password. The database is only reachable inside the compose network. |
-| `PIX_BIND` | `127.0.0.1` | Host address the server is also published on, for direct access from the host. |
-| `PIX_PORT` | `2283` | Host port the server is published on. |
 | `EXTERNAL_LIBRARY_PATH` | `./external` | Host folder mounted read-only at `/external`. External libraries can only import from inside it. |
 
 ### Smart search model
@@ -56,6 +54,8 @@ python3 -m venv .venv
 .venv/bin/python scripts/fetch_models.py
 docker-compose restart server worker
 ```
+
+For HTTPS on the LAN with a private certificate authority, see [docs/lan-https-setup.md](docs/lan-https-setup.md).
 
 To bring in iCloud Photos through a Mac, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
 

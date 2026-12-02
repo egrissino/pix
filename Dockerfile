@@ -20,5 +20,5 @@ COPY static static
 COPY server server
 
 USER pix
-EXPOSE 2283
-CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "2283", "--proxy-headers"]
+EXPOSE 80
+CMD ["uvicorn", "server.main:app", "--host", "0.0.0.0", "--port", "80", "--proxy-headers"]

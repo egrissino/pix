@@ -19,8 +19,6 @@ services:
   server:
     <<: *app
     container_name: pix-server
-    ports:
-      - "${PIX_BIND:-127.0.0.1}:${PIX_PORT:-2283}:2283"
     networks:
       - default
       - proxy
