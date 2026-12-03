@@ -13,6 +13,8 @@ x-app: &app
     - phone-bridge:/run/pix-phones
     - icloud-bridge:/run/pix-icloud
     - icloud-downloads:/icloud-downloads
+    - photoc-run:/run/pix-photoc
+    - photoc-sessions:/photoc-sessions
   depends_on:
     - database
     - redis
@@ -75,6 +77,20 @@ services:
       - server
     restart: unless-stopped
 
+  photoc:
+    image: pix-photoc:latest
+    build:
+      context: .
+      dockerfile: docker/photoc.Dockerfile
+    profiles:
+      - photoc
+    init: true
+    network_mode: none
+    volumes:
+      - photoc-run:/run/pix-photoc
+      - photoc-sessions:/photoc-sessions
+    restart: unless-stopped
+
   database:
     image: pgvector/pgvector:pg17
     environment:
@@ -99,6 +115,8 @@ volumes:
   icloud-bridge: {}
   icloud-sessions: {}
   icloud-downloads: {}
+  photoc-run: {}
+  photoc-sessions: {}
 
 networks:
   icloud: {}

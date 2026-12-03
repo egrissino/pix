@@ -63,10 +63,17 @@ export class ICloudSection {
   }
 
   render(account) {
+    const showingCode = this.codeForm?.isConnected;
+    if (account?.authState !== 'needs-code' || this.signingInAgain) {
+      this.codeForm = null;
+    }
     if (!account || account.authState === 'signed-out' || this.signingInAgain) {
       this.body.replaceChildren(...(account ? [this.renderAccount(account, false)] : []), this.renderSignIn(account));
     } else if (account.authState === 'needs-code') {
-      this.body.replaceChildren(this.renderCode(account));
+      if (!showingCode || !this.codeForm) {
+        this.codeForm = this.renderCode(account);
+        this.body.replaceChildren(this.codeForm);
+      }
     } else {
       this.body.replaceChildren(this.renderAccount(account, true));
     }
@@ -110,20 +117,29 @@ export class ICloudSection {
   renderCode(account) {
     const code = h('input', { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, required: true });
     const submit = h('button', { type: 'submit', class: 'button primary' }, 'Verify');
-    const restart = h('button', { type: 'button', class: 'button', onclick: () => {
-      this.signingInAgain = true;
-      this.render(account);
-    } }, 'Start over');
+    const restart = isBusy(account)
+      ? h('button', { type: 'button', class: 'button', onclick: () => this.run(() => api('/icloud/sync', { method: 'DELETE' })) }, 'Stop download')
+      : h('button', { type: 'button', class: 'button', onclick: () => {
+          this.signingInAgain = true;
+          this.render(account);
+        } }, 'Start over');
     const form = h(
       'form',
       { class: 'settings-form' },
-      field(`Code for ${account.appleId}`, code, 'Enter the six-digit code shown on your iPhone or other Apple device.'),
+      field(
+        `Code for ${account.appleId}`,
+        code,
+        isBusy(account)
+          ? 'Apple asked for a new code while downloading. Enter the six-digit code shown on your iPhone or other Apple device; the download continues afterwards.'
+          : 'Enter the six-digit code shown on your iPhone or other Apple device.',
+      ),
       h('div', { class: 'toolbar' }, submit, restart),
     );
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       submit.disabled = true;
       this.status.textContent = 'Checking the code…';
+      this.codeForm = null;
       await this.run(() => api('/icloud/code', { method: 'POST', body: { code: code.value } }));
       submit.disabled = false;
     });

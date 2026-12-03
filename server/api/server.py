@@ -23,4 +23,4 @@ async def config(db: Db) -> dict[str, bool]:
 
 @router.get("/features")
 async def features(request: Request) -> dict[str, bool]:
-    return {"smartSearch": request.app.state.clip.available}
+    return {"smartSearch": request.app.state.clip.available, "photoc": request.app.state.photoc.available()}

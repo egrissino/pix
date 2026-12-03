@@ -21,6 +21,7 @@ A self-hosted photo and video library: a Python server plus a web UI written in 
 - Admin: users and quotas, job status and reprocessing, settings, statistics
 - Account: profile, password, API keys, signed-in devices
 - iPhone backup without iCloud or an app: link the phone once over USB, then new photos are copied over Wi-Fi every hour ([docs/iphone-backup.md](docs/iphone-backup.md))
+- Edit in PhotoC: open a photo in PhotoC on the server, shown in the browser through Pix; edits come back as new photos ([docs/photoc.md](docs/photoc.md))
 - iCloud Photos download: copy a whole iCloud library once, and fill in photos that left a phone for iCloud before Pix copied them ([docs/icloud-download.md](docs/icloud-download.md))
 
 ## Run
@@ -64,8 +65,9 @@ To back up an iPhone over USB and Wi-Fi without an app, see [docs/iphone-backup.
 ## Layout
 
 ```
-docker-compose.yml    server, worker, phone bridge, usbmuxd, iCloud bridge, Postgres (pgvector) and Valkey
+docker-compose.yml    server, worker, phone bridge, usbmuxd, iCloud bridge, PhotoC (optional), Postgres (pgvector) and Valkey
 Dockerfile            image for the server and worker
+docker/               PhotoC image with the session manager
 requirements.txt      Python dependencies
 server/               server package
   api/                  HTTP routes (auth, assets, timeline, albums, shared links, search, admin, ...)
@@ -78,6 +80,8 @@ server/               server package
   phone_backup.py       phone backup jobs and gap detection
   icloud_bridge.py      iCloud sign-in and downloads (icloudpd), run as the `icloud` container
   icloud_sync.py        iCloud download jobs
+  photoc_bridge.py      PhotoC session manager, run in the `photoc` container
+  photoc_sessions.py    importing PhotoC edits
   storage_template.py   date-based folder layout for originals
   security.py           CSP and security headers
 static/               web UI (index.html, css/, js/)

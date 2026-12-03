@@ -4,7 +4,7 @@ from typing import Any
 from arq import cron, func
 from arq.connections import RedisSettings
 
-from server import icloud_sync, jobs, phone_backup
+from server import icloud_sync, jobs, phone_backup, photoc_sessions
 from server.config import get_settings
 from server.db import create_pool, migrate
 from server.egress import install_egress_guard
@@ -55,11 +55,14 @@ class WorkerSettings:
         func(phone_backup.backup_phone, timeout=PHONE_BACKUP_TIMEOUT_S, max_tries=1),
         func(phone_backup.backup_phones_over_wifi, timeout=MAINTENANCE_TIMEOUT_S),
         func(icloud_sync.sync_icloud, timeout=ICLOUD_SYNC_TIMEOUT_S, max_tries=1),
+        func(photoc_sessions.finish_photoc_session, timeout=MAINTENANCE_TIMEOUT_S, max_tries=1),
+        func(photoc_sessions.close_idle_photoc_sessions, timeout=MAINTENANCE_TIMEOUT_S),
     ]
     cron_jobs = [
         cron(jobs.purge_trash, hour={3}, minute={15}, timeout=MAINTENANCE_TIMEOUT_S),
         cron(jobs.scan_all_libraries, hour={2}, minute={30}, timeout=MAINTENANCE_TIMEOUT_S),
         cron(phone_backup.backup_phones_over_wifi, minute={20}, timeout=MAINTENANCE_TIMEOUT_S),
+        cron(photoc_sessions.close_idle_photoc_sessions, minute=set(range(0, 60, 5)), timeout=MAINTENANCE_TIMEOUT_S),
     ]
     on_startup = startup
     on_shutdown = shutdown

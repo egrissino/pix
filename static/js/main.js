@@ -1,24 +1,26 @@
 import { UNAUTHORIZED_EVENT, api } from './api.js';
 import { h } from './dom.js';
+import { features } from './features.js';
 import { navigate, route, startRouter } from './router.js';
 import { AppShell } from './shell.js';
 import { AccountPage } from './views/account.js';
 import { AdminPage } from './views/admin.js';
 import { AlbumPage, AlbumsPage } from './views/albums.js';
 import { renderLogin, renderOnboarding } from './views/auth.js';
+import { EditorPage } from './views/editor.js';
 import { createLibraryPage, createTrashPage } from './views/pages.js';
 import { SearchPage } from './views/search.js';
 import { SharePage } from './views/share-page.js';
 import { SharingPage } from './views/sharing.js';
 
 const root = document.getElementById('app');
-const session = { user: null, isInitialized: false, features: { smartSearch: false } };
+const session = { user: null, isInitialized: false, features };
 let shell = null;
 let standalonePage = null;
 
 async function loadSession() {
   ({ isInitialized: session.isInitialized } = await api('/server/config'));
-  session.features = await api('/server/features');
+  Object.assign(features, await api('/server/features'));
   try {
     session.user = await api('/users/me');
   } catch (error) {
@@ -116,6 +118,9 @@ route('/albums/:albumId', (groups, params) =>
 );
 route('/sharing', inShell('/sharing', () => new SharingPage()));
 route('/search', inShell('/search', () => new SearchPage({ user: session.user, features: session.features })));
+route('/edit/:sessionId', (groups, params) =>
+  inShell(`/edit/${groups.sessionId}`, () => new EditorPage({ sessionId: groups.sessionId }))(groups, params),
+);
 route('/account', inShell('/account', () => new AccountPage({ user: session.user, onUserChanged: (user) => Object.assign(session.user, user) })));
 route('/admin', inShell('/admin', () => new AdminPage({ user: session.user }), { adminOnly: true }));
 

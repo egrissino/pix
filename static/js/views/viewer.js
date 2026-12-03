@@ -1,6 +1,8 @@
 import { api, assetUrls } from '../api.js';
 import { addToAlbumFlow, confirmDialog } from '../dialogs.js';
 import { formatBytes, formatLocalDateTime, h } from '../dom.js';
+import { features } from '../features.js';
+import { navigate } from '../router.js';
 
 function infoRow(label, value) {
   return value ? [h('dt', {}, label), h('dd', {}, value)] : [];
@@ -136,6 +138,9 @@ export class Viewer {
           this.toggleArchive(),
         ),
       );
+      if (features.photoc && asset.type === 'IMAGE' && !asset.isOffline) {
+        buttons.push(toolbarButton('✎', 'Edit in PhotoC', () => this.editInPhotoc()));
+      }
     }
     if (this.allowDownload) {
       buttons.push(h('a', { class: 'icon-button', title: 'Download', href: assetUrls.original(asset), download: asset.originalFileName || '' }, '⬇'));
@@ -145,6 +150,15 @@ export class Viewer {
       buttons.push(toolbarButton('🗑', 'Move to trash (Delete)', () => this.remove(false)));
     }
     this.actions.replaceChildren(...buttons);
+  }
+
+  async editInPhotoc() {
+    try {
+      const session = await api('/photoc/sessions', { method: 'POST', body: { assetId: this.asset.id } });
+      navigate(`/edit/${session.id}`);
+    } catch (error) {
+      await confirmDialog({ title: 'PhotoC could not start', message: error.message, confirmLabel: 'OK' });
+    }
   }
 
   renderInfo() {

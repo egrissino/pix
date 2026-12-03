@@ -1,4 +1,5 @@
 import asyncio
+import codecs
 import re
 import shutil
 from collections import deque
@@ -187,32 +188,96 @@ class SignIn:
         await asyncio.gather(self.reader, return_exceptions=True)
 
 
+def _log(account_id: str, text: str) -> None:
+    for line in text.splitlines():
+        if line.strip():
+            print(f"icloudpd {account_id[:8]}: {line.rstrip()}", flush=True)
+
+
 class DownloadRun:
-    def __init__(self, process: asyncio.subprocess.Process) -> None:
+    def __init__(self, account_id: str, process: asyncio.subprocess.Process) -> None:
+        self.account_id = account_id
         self.process = process
         self.total: int | None = None
         self.downloaded = 0
         self.lines: deque[str] = deque(maxlen=KEPT_LINES)
+        self.line_count = 0
+        self.partial = ""
+        self.waiting_for_code = False
+        self.code_timer: asyncio.TimerHandle | None = None
         self.sign_in_needed = False
         self.succeeded = False
+        self.changed = asyncio.Event()
         self.reader = asyncio.create_task(self._read())
 
     async def _read(self) -> None:
         assert self.process.stdout is not None
-        async for raw in self.process.stdout:
-            line = raw.decode(errors="replace").rstrip()
-            if not line:
-                continue
-            self.lines.append(line)
-            if DOWNLOADED_LINE.search(line):
-                self.downloaded += 1
-            elif self.total is None and (match := TOTAL_LINE.search(line)):
-                self.total = int(match.group(1))
-            if SIGN_IN_NEEDED.search(line):
-                self.sign_in_needed = True
-            if RUN_SUCCEEDED.search(line):
-                self.succeeded = True
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        while chunk := await self.process.stdout.read(65536):
+            self.partial += decoder.decode(chunk)
+            *complete, self.partial = self.partial.split("\n")
+            for line in complete:
+                self._take_line(line.rstrip())
+            if not self.waiting_for_code and (CODE_PROMPT.search(self.partial) or DEVICE_PROMPT.search(self.partial)):
+                self._ask_for_code()
+            self.changed.set()
+        self._take_line((self.partial + decoder.decode(b"", final=True)).rstrip())
         await self.process.wait()
+        self._cancel_code_timer()
+        self.changed.set()
+
+    def _take_line(self, line: str) -> None:
+        if not line.strip():
+            return
+        self.waiting_for_code = False
+        self.line_count += 1
+        self.lines.append(line)
+        _log(self.account_id, line)
+        if DOWNLOADED_LINE.search(line):
+            self.downloaded += 1
+        elif self.total is None and (match := TOTAL_LINE.search(line)):
+            self.total = int(match.group(1))
+        if SIGN_IN_NEEDED.search(line):
+            self.sign_in_needed = True
+        if RUN_SUCCEEDED.search(line):
+            self.succeeded = True
+
+    def _ask_for_code(self) -> None:
+        self.waiting_for_code = True
+        _log(self.account_id, self.partial)
+        self._cancel_code_timer()
+        self.code_timer = asyncio.get_running_loop().call_later(PENDING_CODE_TIMEOUT_S, self._give_up_on_code)
+
+    def _give_up_on_code(self) -> None:
+        if self.waiting_for_code and self.process.returncode is None:
+            self.process.kill()
+
+    def _cancel_code_timer(self) -> None:
+        if self.code_timer is not None:
+            self.code_timer.cancel()
+            self.code_timer = None
+
+    async def answer_code(self, code: str, timeout: float) -> str:
+        assert self.process.stdin is not None
+        lines_before = self.line_count
+        self._cancel_code_timer()
+        self.process.stdin.write(f"{code}\n".encode())
+        await self.process.stdin.drain()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while True:
+            if self.reader.done():
+                return "exited"
+            if self.line_count > lines_before:
+                return "needs-code" if self.waiting_for_code else "accepted"
+            self.changed.clear()
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                return "timeout"
+            try:
+                await asyncio.wait_for(self.changed.wait(), remaining)
+            except TimeoutError:
+                return "timeout"
 
     def state(self) -> dict[str, Any]:
         finished = self.reader.done()
@@ -222,6 +287,7 @@ class DownloadRun:
         failed = finished and exit_code != 0
         return {
             "running": not finished,
+            "needsCode": not finished and self.waiting_for_code,
             "exitCode": exit_code,
             "total": self.total,
             "downloaded": self.downloaded,
@@ -230,6 +296,7 @@ class DownloadRun:
         }
 
     async def close(self) -> None:
+        self._cancel_code_timer()
         await _stop(self.process)
         await asyncio.gather(self.reader, return_exceptions=True)
 
@@ -272,6 +339,8 @@ async def sign_in(account_id: AccountId, body: SignInRequest) -> dict[str, str]:
             return {"state": "needs-code"}
         output = pending.output
         await pending.close()
+        if result != "signed-in":
+            _log(account_id, output)
         if result == "signed-in":
             return {"state": "signed-in"}
         if result == "timeout":
@@ -282,6 +351,9 @@ async def sign_in(account_id: AccountId, body: SignInRequest) -> dict[str, str]:
 @app.post("/accounts/{account_id}/code")
 async def submit_code(account_id: AccountId, body: CodeRequest) -> dict[str, str]:
     async with _lock(account_id):
+        run = runs.get(account_id)
+        if account_id not in sign_ins and run is not None and run.state()["needsCode"]:
+            return await _answer_run_code(run, body.code)
         pending = sign_ins.get(account_id)
         if pending is None or pending.reader.done():
             await _drop_sign_in(account_id)
@@ -295,6 +367,8 @@ async def submit_code(account_id: AccountId, body: CodeRequest) -> dict[str, str
             raise BridgeFailure(400, "Apple asked for another code. Enter the newest code shown on your Apple device.")
         output = pending.output
         await _drop_sign_in(account_id)
+        if result != "signed-in":
+            _log(account_id, output)
         if result == "signed-in":
             return {"state": "signed-in"}
         if result == "timeout":
@@ -302,9 +376,24 @@ async def submit_code(account_id: AccountId, body: CodeRequest) -> dict[str, str
         raise BridgeFailure(400, _friendly(output, "Apple did not accept the code. Sign in again."))
 
 
+async def _answer_run_code(run: DownloadRun, code: str) -> dict[str, str]:
+    result = await run.answer_code(code, CODE_TIMEOUT_S)
+    if result == "accepted":
+        return {"state": "signed-in"}
+    if result == "needs-code":
+        raise BridgeFailure(400, "That code was not accepted. Enter the six-digit code shown on your Apple device.")
+    if result == "timeout":
+        raise BridgeFailure(504, "Apple did not answer in time. Start the download again.")
+    if run.state()["exitCode"] == 0:
+        return {"state": "signed-in"}
+    raise BridgeFailure(400, run.state()["error"] or "Apple did not accept the code. Start the download again.")
+
+
 @app.get("/accounts/{account_id}")
 async def account_status(account_id: AccountId, apple_id: Annotated[str, StringConstraints(min_length=3, max_length=320)]) -> dict[str, Any]:
     if account_id in sign_ins and not sign_ins[account_id].reader.done():
+        return {"state": "needs-code"}
+    if (run := runs.get(account_id)) is not None and run.state()["needsCode"]:
         return {"state": "needs-code"}
     if not _cookie_dir(account_id).exists():
         return {"state": "signed-out"}
@@ -353,7 +442,7 @@ async def start_run(account_id: AccountId, body: RunRequest) -> dict[str, Any]:
             command += ["--skip-created-before", body.skip_created_before.date().isoformat()]
         if body.skip_created_after is not None:
             command += ["--skip-created-after", body.skip_created_after.date().isoformat()]
-        runs[account_id] = DownloadRun(await _spawn(command, with_stdin=False))
+        runs[account_id] = DownloadRun(account_id, await _spawn(command, with_stdin=True))
         return runs[account_id].state()
 
 

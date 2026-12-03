@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     icloud_bridge_socket: Path = Path("/run/pix-icloud/bridge.sock")
     icloud_sessions: Path = Path("/icloud-sessions")
     icloud_downloads: Path = Path("/icloud-downloads")
+    photoc_bridge_socket: Path = Path("/run/pix-photoc/bridge.sock")
+    photoc_vnc_dir: Path = Path("/run/pix-photoc/vnc")
+    photoc_sessions: Path = Path("/photoc-sessions")
 
     @property
     def clip_model_dir(self) -> Path:

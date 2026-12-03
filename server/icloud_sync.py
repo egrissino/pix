@@ -21,6 +21,7 @@ DATE_MARGIN = timedelta(days=1)
 STALE_RUN_MINUTES = 30
 FULL = "full"
 CATCH_UP = "catch-up"
+CODE_REQUESTED = "Apple sent a code to your Apple devices. Enter it above to keep downloading."
 
 
 async def queue_icloud_sync(db: asyncpg.Pool, redis: Any, owner_id: UUID, mode: str) -> str | None:
@@ -126,12 +127,19 @@ async def sync_icloud(ctx: dict[str, Any], account_id: str, mode: str = CATCH_UP
     oldest: datetime | None = None
     running_label = "Downloading from iCloud" if mode == FULL else f"Fetching photos since {skip_before:%-d %b %Y} from iCloud"
     started_run = False
+    asked_for_code = False
     try:
         await bridge.start_run(account_id, account["apple_id"], folder, skip_before, skip_after)
         started_run = True
         while True:
             state = await bridge.run_status(account_id)
             finished = not state["running"]
+            if state.get("needsCode") != asked_for_code:
+                asked_for_code = bool(state.get("needsCode"))
+                await db.execute(
+                    "UPDATE icloud_accounts SET auth_state = $2 WHERE id = $1 AND auth_state <> 'signed-out'",
+                    account["id"], "needs-code" if asked_for_code else "signed-in",
+                )
             for path in await asyncio.to_thread(_ready_files, directory, finished):
                 try:
                     result = await _ingest(db, storage, account, directory, path)
@@ -152,7 +160,8 @@ async def sync_icloud(ctx: dict[str, Any], account_id: str, mode: str = CATCH_UP
             await db.execute(
                 "UPDATE icloud_accounts SET status_message = $2, files_total = $3, files_done = $4, updated_at = now() "
                 "WHERE id = $1",
-                account["id"], running_label, state["total"] or 0, sum(counts.values()),
+                account["id"], CODE_REQUESTED if asked_for_code else running_label, state["total"] or 0,
+                sum(counts.values()),
             )
             if finished:
                 break
@@ -160,7 +169,13 @@ async def sync_icloud(ctx: dict[str, Any], account_id: str, mode: str = CATCH_UP
 
         if state["exitCode"] != 0:
             await _remember_resume_point(db, account["id"], mode, oldest)
-            if state["needsSignIn"]:
+            if asked_for_code:
+                await _fail(
+                    db, account["id"],
+                    f"Apple asked for a code and none was entered in time. Start the download again. ({_summary(counts)} so far)",
+                    auth_state="signed-in",
+                )
+            elif state["needsSignIn"]:
                 await _fail(
                     db, account["id"],
                     f"The iCloud sign-in has expired. Sign in again to continue. ({_summary(counts)} so far)",
@@ -198,6 +213,11 @@ async def sync_icloud(ctx: dict[str, Any], account_id: str, mode: str = CATCH_UP
         await _fail(db, account["id"], f"The iCloud download stopped unexpectedly. ({_summary(counts)} so far)")
         raise
     finally:
+        if asked_for_code:
+            await db.execute(
+                "UPDATE icloud_accounts SET auth_state = 'signed-in' WHERE id = $1 AND auth_state = 'needs-code'",
+                account["id"],
+            )
         if started_run:
             try:
                 await bridge.stop_run(account_id)
