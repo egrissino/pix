@@ -465,6 +465,33 @@ body.no-scroll {
   text-align: center;
 }
 
+.nav-button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-label {
+  display: grid;
+  min-width: 0;
+}
+
+.nav-detail {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-account {
+  display: none;
+}
+
 .shell-content {
   min-width: 0;
 }
@@ -1025,8 +1052,17 @@ body.no-scroll {
   }
 
   .brand span,
-  .user-chip {
+  .user-chip,
+  .header-logout {
     display: none;
+  }
+
+  .sidebar-account {
+    display: grid;
+    gap: 0.15rem;
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
   }
 
   .shell-body {

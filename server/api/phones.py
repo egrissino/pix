@@ -89,11 +89,12 @@ async def list_phones(auth: CurrentAuth, db: Db) -> list[dict]:
 
 
 @router.get("/discover")
-async def discover_phones(auth: CurrentAuth, db: Db, bridge: Bridge) -> list[dict]:
+async def discover_phones(auth: CurrentAuth, db: Db, bridge: Bridge) -> dict:
     try:
-        devices = await bridge.devices()
+        discovery = await bridge.devices()
     except PhoneBridgeError as error:
         raise _bridge_failure(error) from error
+    devices = discovery["devices"]
     linked = {
         _normalized(row["udid"]): row
         for row in await db.fetch(
@@ -109,7 +110,7 @@ async def discover_phones(auth: CurrentAuth, db: Db, bridge: Bridge) -> list[dic
         if row is None and device["connection"] != "usb":
             continue
         found.append({**device, "phoneId": str(row["id"]) if row else None})
-    return found
+    return {"devices": found, "problems": discovery["problems"]}
 
 
 @router.post("", status_code=201)

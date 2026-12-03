@@ -57,7 +57,7 @@ class PhoneBridge:
             raise PhoneBridgeError(response.status_code, detail if isinstance(detail, str) else "The phone service failed.")
         return None if response.status_code == 204 else response.json()
 
-    async def devices(self) -> list[dict[str, Any]]:
+    async def devices(self) -> dict[str, Any]:
         return await self._request("GET", "/devices", DISCOVER_TIMEOUT_S)
 
     async def pair(self, udid: str) -> dict[str, Any]:

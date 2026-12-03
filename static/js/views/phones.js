@@ -132,9 +132,12 @@ export class PhonesSection {
     this.scanStatus.textContent = 'Looking for phones on USB and Wi-Fi…';
     this.found.replaceChildren();
     try {
-      const devices = await api('/phones/discover');
+      const { devices, problems } = await api('/phones/discover');
       this.scanStatus.textContent = devices.length ? '' : 'No phones found. Plug the phone into the server by USB and unlock it.';
-      this.found.replaceChildren(...devices.map((device) => this.renderFound(device)));
+      this.found.replaceChildren(
+        ...devices.map((device) => this.renderFound(device)),
+        ...problems.map((problem) => h('li', { class: 'phone-status failed' }, problem)),
+      );
     } catch (error) {
       this.scanStatus.textContent = error.message;
     } finally {

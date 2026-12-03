@@ -1,4 +1,5 @@
 import asyncio
+import os
 import plistlib
 import posixpath
 from collections.abc import AsyncIterator
@@ -248,11 +249,32 @@ async def _copy_file(afc: AfcService, source: str, destination: Path) -> int:
     return written
 
 
-async def _discover_usb() -> list[dict[str, Any]]:
+def _error_text(error: BaseException) -> str:
+    return f"{type(error).__name__}: {error}" if str(error) else type(error).__name__
+
+
+async def _discover_usb(problems: list[str]) -> list[dict[str, Any]]:
+    socket_path = os.environ.get("USBMUXD_SOCKET_ADDRESS") or usbmux.USBMUXD_PIPE
+    if Path(socket_path).is_dir():
+        problems.append(
+            f"USB: {socket_path} is a folder, not the usbmuxd socket. usbmuxd was not running when the "
+            "phones container started; see docs/iphone-backup.md."
+        )
+        return []
     try:
         devices = [device for device in await usbmux.list_devices() if device.is_usb]
-    except (PyMobileDevice3Exception, OSError):
+    except (PermissionError, ConnectionRefusedError) as error:
+        problems.append(
+            f"USB: {socket_path} in the phones container is an old copy, not the host's current usbmuxd socket "
+            f"({_error_text(error)}). usbmuxd was restarted after the container started; run "
+            "'docker-compose up -d --force-recreate phones' on the host."
+        )
         return []
+    except (PyMobileDevice3Exception, OSError) as error:
+        problems.append(f"USB: cannot reach usbmuxd at {socket_path} ({_error_text(error)}). Is usbmuxd running on the host?")
+        return []
+    if not devices:
+        problems.append("USB: usbmuxd sees no phone. Check the cable carries data, and unlock the phone.")
     found = []
     for device in devices:
         try:
@@ -261,14 +283,18 @@ async def _discover_usb() -> list[dict[str, Any]]:
                 "Reading the USB phone",
                 create_using_usbmux(serial=device.serial, connection_type="USB", autopair=False),
             )
-        except (PyMobileDevice3Exception, OSError, BridgeFailure):
+        except (PyMobileDevice3Exception, OSError, BridgeFailure) as error:
+            problems.append(f"USB: found phone {device.serial} but could not read it ({_error_text(error)}). Unlock it and scan again.")
+            found.append(
+                {"udid": device.serial, "name": "", "model": "", "osVersion": "", "connection": "usb", "paired": False}
+            )
             continue
         async with lockdown:
             found.append(_device_summary(lockdown, "usb"))
     return found
 
 
-async def _discover_wifi() -> list[dict[str, Any]]:
+async def _discover_wifi(problems: list[str]) -> list[dict[str, Any]]:
     if not _has_pair_records():
         return []
     found = []
@@ -278,8 +304,8 @@ async def _discover_wifi() -> list[dict[str, Any]]:
             async with lockdown:
                 _remember_address(lockdown)
                 found.append(_device_summary(lockdown, "wifi"))
-    except (PyMobileDevice3Exception, OSError):
-        pass
+    except (PyMobileDevice3Exception, OSError) as error:
+        problems.append(f"Wi-Fi: search failed ({_error_text(error)}).")
     finally:
         await lockdowns.aclose()
     return found
@@ -294,10 +320,12 @@ async def bridge_failure(request: Request, error: BridgeFailure) -> JSONResponse
 
 
 @app.get("/devices")
-async def devices() -> list[dict[str, Any]]:
-    usb, wifi = await asyncio.gather(_discover_usb(), _discover_wifi())
+async def devices() -> dict[str, Any]:
+    problems: list[str] = []
+    usb, wifi = await asyncio.gather(_discover_usb(problems), _discover_wifi(problems))
     seen = {device["udid"].replace("-", "").lower() for device in usb}
-    return usb + [device for device in wifi if device["udid"].replace("-", "").lower() not in seen]
+    found = usb + [device for device in wifi if device["udid"].replace("-", "").lower() not in seen]
+    return {"devices": found, "problems": problems}
 
 
 @app.post("/devices/{udid}/pair")

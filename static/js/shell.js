@@ -42,7 +42,10 @@ export class AppShell {
     this.navLinks = items.map((item) =>
       h('a', { href: item.path, class: 'nav-link', dataset: { path: item.path } }, h('span', { class: 'nav-icon' }, item.icon), item.label),
     );
-    this.nav = h('nav', { class: 'sidebar' }, ...this.navLinks);
+    const accountLink = h('a', { href: '/account', class: 'nav-link', dataset: { path: '/account' } }, h('span', { class: 'nav-icon' }, '☺'), h('span', { class: 'nav-label' }, 'Account', h('span', { class: 'nav-detail' }, user.name || user.email)));
+    const logoutLink = h('button', { type: 'button', class: 'nav-link nav-button', onclick: onLogout }, h('span', { class: 'nav-icon' }, '⏻'), 'Log out');
+    this.nav = h('nav', { class: 'sidebar' }, ...this.navLinks, h('div', { class: 'sidebar-account' }, accountLink, logoutLink));
+    this.navLinks.push(accountLink);
     this.content = h('main', { class: 'shell-content' });
     this.element = h(
       'div',
@@ -55,7 +58,7 @@ export class AppShell {
         searchForm,
         h('label', { class: 'button primary' }, '⬆ Upload', fileInput),
         h('a', { class: 'user-chip', href: '/account', title: 'Account settings' }, user.name || user.email),
-        h('button', { type: 'button', class: 'button', onclick: onLogout }, 'Log out'),
+        h('button', { type: 'button', class: 'button header-logout', onclick: onLogout }, 'Log out'),
       ),
       h('div', { class: 'shell-body' }, this.nav, this.content),
       this.uploader.element,
