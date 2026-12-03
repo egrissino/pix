@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     ml_threads: int = 4
     phone_bridge_socket: Path = Path("/run/pix-phones/bridge.sock")
     phone_pairings: Path = Path("/pairings")
+    icloud_bridge_socket: Path = Path("/run/pix-icloud/bridge.sock")
+    icloud_sessions: Path = Path("/icloud-sessions")
+    icloud_downloads: Path = Path("/icloud-downloads")
 
     @property
     def clip_model_dir(self) -> Path:

@@ -5,7 +5,7 @@ A self-hosted photo and video library: a Python server plus a web UI written in 
 - **Server:** FastAPI + asyncpg + arq (Redis job queue). Images are processed with libvips, metadata is read with exiftool, and video is handled by ffmpeg. Smart search uses a CLIP model run with ONNX Runtime and stored in Postgres with pgvector.
 - **Web UI:** static ES modules and CSS in `static/`, served by the same server. There is no Node, no npm and no bundler.
 - **Single origin:** every page, script, style and image comes from the server itself. Every response carries `Content-Security-Policy: default-src 'self'`.
-- **No outbound connections:** the server and worker refuse any network connection or DNS lookup except to their own Postgres and Redis (`server/egress.py`). The optional `phones` container, which copies photos from iPhones, may connect only to local-network and link-local addresses.
+- **No outbound connections:** the server and worker refuse any network connection or DNS lookup except to their own Postgres and Redis (`server/egress.py`). The optional `phones` container, which copies photos from iPhones, may connect only to local-network and link-local addresses. The optional `icloud` container, which downloads iCloud Photos with icloudpd, is the only part that connects to the internet; it has no route to the database.
 
 ## Features
 
@@ -21,6 +21,7 @@ A self-hosted photo and video library: a Python server plus a web UI written in 
 - Admin: users and quotas, job status and reprocessing, settings, statistics
 - Account: profile, password, API keys, signed-in devices
 - iPhone backup without iCloud or an app: link the phone once over USB, then new photos are copied over Wi-Fi every hour ([docs/iphone-backup.md](docs/iphone-backup.md))
+- iCloud Photos download: copy a whole iCloud library once, and fill in photos that left a phone for iCloud before Pix copied them ([docs/icloud-download.md](docs/icloud-download.md))
 
 ## Run
 
@@ -58,12 +59,12 @@ docker-compose restart server worker
 
 For HTTPS on the LAN with a private certificate authority, see [docs/lan-https-setup.md](docs/lan-https-setup.md).
 
-To back up an iPhone over USB and Wi-Fi without an app, see [docs/iphone-backup.md](docs/iphone-backup.md). To back up with the iPhone app instead, build it in [ios/](ios/README.md). To bring in iCloud Photos through a Mac, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
+To back up an iPhone over USB and Wi-Fi without an app, see [docs/iphone-backup.md](docs/iphone-backup.md). To back up with the iPhone app instead, build it in [ios/](ios/README.md). To download iCloud Photos directly, see [docs/icloud-download.md](docs/icloud-download.md); to bring them in through a Mac instead, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
 
 ## Layout
 
 ```
-docker-compose.yml    server, worker, phone bridge, Postgres (pgvector) and Valkey
+docker-compose.yml    server, worker, phone bridge, usbmuxd, iCloud bridge, Postgres (pgvector) and Valkey
 Dockerfile            image for the server and worker
 requirements.txt      Python dependencies
 server/               server package
@@ -74,7 +75,9 @@ server/               server package
   jobs.py, worker.py    background jobs (arq)
   egress.py             outbound-connection guard
   phone_bridge.py       iPhone USB/Wi-Fi access, run as the `phones` container
-  phone_backup.py       phone backup jobs
+  phone_backup.py       phone backup jobs and gap detection
+  icloud_bridge.py      iCloud sign-in and downloads (icloudpd), run as the `icloud` container
+  icloud_sync.py        iCloud download jobs
   storage_template.py   date-based folder layout for originals
   security.py           CSP and security headers
 static/               web UI (index.html, css/, js/)

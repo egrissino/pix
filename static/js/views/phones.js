@@ -4,6 +4,7 @@ import { formatBytes, h, plural } from '../dom.js';
 
 const POLL_MS = 3000;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const shortDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
 const viaLabels = { usb: 'USB', wifi: 'Wi-Fi' };
 
 function isBusy(phone) {
@@ -38,7 +39,7 @@ export class PhonesSection {
     this.element = h(
       'div',
       {},
-      h('p', { class: 'muted' }, 'Back up an iPhone without iCloud or an app. Plug it into the Pix server by USB, scan, and link it. The first backup runs over USB; after that, new photos are copied over Wi-Fi every hour while the phone is on the same network.'),
+      h('p', { class: 'muted' }, 'Back up an iPhone without iCloud or an app. Plug it into the Pix server by USB, scan, and link it. The first backup runs over USB; after that, new photos are copied over Wi-Fi every hour while the phone is on the same network. If photos leave the phone for iCloud before Pix copies them, Pix fetches them from iCloud Photos below.'),
       h('div', { class: 'toolbar' }, this.scanButton, this.scanStatus),
       this.found,
       this.list,
@@ -92,6 +93,7 @@ export class PhonesSection {
         h('strong', {}, phoneTitle(phone)),
         h('span', { class: 'muted' }, backupSummary(phone)),
         message ? h('span', { class: phone.status === 'failed' ? 'phone-status failed' : 'phone-status' }, message) : null,
+        phone.gapSince ? h('span', { class: 'phone-status failed' }, `Some photos taken since ${shortDate.format(new Date(phone.gapSince))} left the phone for iCloud before Pix copied them. They are filled in from iCloud Photos below.`) : null,
         progress,
         h('label', { class: 'checkbox' }, autoBackup, h('span', {}, 'Back up new photos over Wi-Fi automatically')),
       ),

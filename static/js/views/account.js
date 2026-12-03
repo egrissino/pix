@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { confirmDialog, field, formDialog, showLinkDialog } from '../dialogs.js';
 import { h } from '../dom.js';
 import { pageHeader } from './pages.js';
+import { ICloudSection } from './icloud.js';
 import { PhonesSection } from './phones.js';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -34,6 +35,7 @@ export class AccountPage {
     this.keys = h('ul', { class: 'plain-list' });
     this.sessions = h('ul', { class: 'plain-list' });
     this.phones = new PhonesSection();
+    this.icloud = new ICloudSection();
     const profile = inlineForm([field('Name', h('input', { name: 'name', value: user.name, required: true }))], 'Save', async (data) => {
       const updated = await api('/users/me', { method: 'PUT', body: { name: data.get('name') } });
       this.onUserChanged(updated);
@@ -55,17 +57,19 @@ export class AccountPage {
       section('Profile', profile),
       section('Password', password, h('p', { class: 'muted' }, 'Changing your password signs out your other devices.')),
       section('Phone backup', this.phones.element),
+      section('iCloud Photos', this.icloud.element),
       section('API keys', h('div', { class: 'toolbar' }, newKey), this.keys),
       section('Devices', this.sessions),
     );
   }
 
   async start() {
-    await Promise.all([this.loadKeys(), this.loadSessions(), this.phones.start()]);
+    await Promise.all([this.loadKeys(), this.loadSessions(), this.phones.start(), this.icloud.start()]);
   }
 
   destroy() {
     this.phones.destroy();
+    this.icloud.destroy();
   }
 
   async loadKeys() {

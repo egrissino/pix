@@ -1,5 +1,6 @@
 import asyncio
 import shutil
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 from uuid import UUID
@@ -7,9 +8,11 @@ from uuid import UUID
 import asyncpg
 
 from server.config import get_settings
+from server.icloud_sync import CATCH_UP, queue_icloud_sync
 from server.ingest import OriginalFile, QuotaExceeded, file_sha1, ingest_original
 from server.media.types import media_type_for
-from server.phones import CameraRollFile, PhoneBridge, PhoneBridgeError
+from server.bridge_client import BridgeError
+from server.phones import CameraRollFile, PhoneBridge
 from server.storage import Storage
 
 BATCH_FILES = 25
@@ -31,6 +34,30 @@ def _batches(files: list[CameraRollFile]) -> list[list[CameraRollFile]]:
     if current:
         batches.append(current)
     return batches
+
+
+def _gap_since(phone: asyncpg.Record, files: list[CameraRollFile]) -> datetime | None:
+    if phone["newest_file_path"] is None or phone["newest_file_at"] is None:
+        return None
+    present = {entry.path for entry in files}
+    oldest_on_phone = min((entry.modified_at for entry in files), default=None)
+    if phone["newest_file_path"] not in present or (oldest_on_phone and oldest_on_phone > phone["newest_file_at"]):
+        return phone["newest_file_at"]
+    return None
+
+
+async def _fill_gap_from_icloud(ctx: dict[str, Any], phone: asyncpg.Record, gap_since: datetime) -> str:
+    db: asyncpg.Pool = ctx["db"]
+    await db.execute("UPDATE phones SET gap_since = LEAST(gap_since, $2) WHERE id = $1", phone["id"], gap_since)
+    lead = f" Photos taken since {gap_since:%-d %b %Y} may have left the phone for iCloud;"
+    account = await db.fetchrow("SELECT auth_state, status FROM icloud_accounts WHERE owner_id = $1", phone["owner_id"])
+    if account is None:
+        return f"{lead} link iCloud below to fetch them."
+    if account["auth_state"] != "signed-in":
+        return f"{lead} sign in to iCloud again below to fetch them."
+    if await queue_icloud_sync(db, ctx["redis"], phone["owner_id"], CATCH_UP):
+        return f"{lead} fetching them from iCloud."
+    return f"{lead} the iCloud download will fetch them."
 
 
 async def _set_status(db: asyncpg.Pool, phone_id: UUID, status: str, message: str, **extra: Any) -> None:
@@ -77,7 +104,7 @@ async def backup_phone(ctx: dict[str, Any], phone_id: str, via: str = "auto", sc
     try:
         try:
             roll = await bridge.camera_roll(phone["udid"], via)
-        except PhoneBridgeError as error:
+        except BridgeError as error:
             quiet = scheduled and error.status == UNREACHABLE
             await _set_status(db, phone["id"], "idle" if quiet else "failed", error.detail)
             return counts
@@ -86,11 +113,11 @@ async def backup_phone(ctx: dict[str, Any], phone_id: str, via: str = "auto", sc
             row["path"]: row["size"]
             for row in await db.fetch("SELECT path, size FROM phone_files WHERE phone_id = $1", phone["id"])
         }
-        pending = [
-            entry
-            for entry in roll.files
-            if media_type_for(PurePosixPath(entry.path).suffix) is not None and known.get(entry.path) != entry.size
-        ]
+        media_files = [entry for entry in roll.files if media_type_for(PurePosixPath(entry.path).suffix) is not None]
+        pending = [entry for entry in media_files if known.get(entry.path) != entry.size]
+        gap_note = ""
+        if (gap_since := _gap_since(phone, media_files)) is not None:
+            gap_note = await _fill_gap_from_icloud(ctx, phone, gap_since)
         via_label = "USB" if roll.via == "usb" else "Wi-Fi"
         await _set_status(
             db, phone["id"], "running", f"Copying over {via_label}",
@@ -127,17 +154,20 @@ async def backup_phone(ctx: dict[str, Any], phone_id: str, via: str = "auto", sc
                 "UPDATE phones SET files_done = $2, bytes_done = $3, updated_at = now() WHERE id = $1",
                 phone["id"], files_done, bytes_done,
             )
-        summary = f"{counts['copied']} new, {counts['duplicates']} already in Pix, {counts['failed']} failed"
+        summary = f"{counts['copied']} new, {counts['duplicates']} already in Pix, {counts['failed']} failed.{gap_note}"
+        newest = max(media_files, key=lambda entry: entry.modified_at, default=None)
         await db.execute(
             "UPDATE phones SET status = $2, status_message = $3, last_backup_at = now(), last_backup_via = $4, "
+            "newest_file_path = COALESCE($5, newest_file_path), newest_file_at = COALESCE($6, newest_file_at), "
             "updated_at = now() WHERE id = $1",
             phone["id"], "failed" if counts["failed"] else "idle", summary, roll.via,
+            newest.path if newest else None, newest.modified_at if newest else None,
         )
         return counts
     except QuotaExceeded as error:
         await _set_status(db, phone["id"], "failed", f"{error}. Copied {counts['copied']} new files before stopping.")
         return counts
-    except PhoneBridgeError as error:
+    except BridgeError as error:
         await _set_status(db, phone["id"], "failed", f"{error.detail} Copied {counts['copied']} new files before stopping.")
         return counts
     except BaseException:

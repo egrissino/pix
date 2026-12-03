@@ -11,6 +11,8 @@ x-app: &app
     - ./models:/app/models:ro
     - ${EXTERNAL_LIBRARY_PATH:-./external}:/external:ro
     - phone-bridge:/run/pix-phones
+    - icloud-bridge:/run/pix-icloud
+    - icloud-downloads:/icloud-downloads
   depends_on:
     - database
     - redis
@@ -60,6 +62,19 @@ services:
       - usbmuxd
     restart: unless-stopped
 
+  icloud:
+    image: pix:latest
+    command: ["uvicorn", "server.icloud_bridge:app", "--uds", "/run/pix-icloud/bridge.sock"]
+    volumes:
+      - icloud-bridge:/run/pix-icloud
+      - icloud-sessions:/icloud-sessions
+      - icloud-downloads:/icloud-downloads
+    networks:
+      - icloud
+    depends_on:
+      - server
+    restart: unless-stopped
+
   database:
     image: pgvector/pgvector:pg17
     environment:
@@ -81,8 +96,12 @@ volumes:
   phone-pairings: {}
   usbmuxd: {}
   usbmuxd-lockdown: {}
+  icloud-bridge: {}
+  icloud-sessions: {}
+  icloud-downloads: {}
 
 networks:
+  icloud: {}
   proxy:
     external: true
     name: ${PROXY_NETWORK:?set PROXY_NETWORK in .env to the Docker network Nginx Proxy Manager is on}

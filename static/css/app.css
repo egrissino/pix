@@ -826,6 +826,16 @@ body.no-scroll {
   color: var(--danger);
 }
 
+.icloud-account {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.icloud-account .toolbar {
+  margin-bottom: 0;
+}
+
 .phone-text progress {
   width: 100%;
   height: 4px;

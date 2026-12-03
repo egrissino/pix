@@ -14,6 +14,7 @@ from server.api import (
     albums,
     assets,
     auth,
+    icloud,
     keys_and_sessions,
     libraries,
     phones,
@@ -29,6 +30,7 @@ from server.config import Settings, get_settings
 from server.db import create_pool, migrate
 from server.egress import install_egress_guard
 from server.ml.clip import ClipModel
+from server.icloud import ICloudBridge
 from server.phones import PhoneBridge
 from server.security import SecurityHeadersMiddleware
 from server.socket_hub import SocketHub
@@ -66,10 +68,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.hub = hub
     app.state.clip = ClipModel(settings.clip_model_dir, settings.ml_threads)
     app.state.phones = PhoneBridge(settings.phone_bridge_socket)
+    app.state.icloud = ICloudBridge(settings.icloud_bridge_socket)
     app.add_middleware(SecurityHeadersMiddleware)
 
     api = APIRouter(prefix="/api")
-    for module in (server, auth, users, keys_and_sessions, assets, trash, timeline, albums, shared_links, search, admin, libraries, phones):
+    for module in (server, auth, users, keys_and_sessions, assets, trash, timeline, albums, shared_links, search, admin, libraries, phones, icloud):
         api.include_router(module.router)
 
     @api.websocket("/socket")

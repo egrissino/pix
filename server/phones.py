@@ -1,20 +1,12 @@
 from datetime import datetime
-from pathlib import Path
 from typing import Any, NamedTuple
 
-import httpx
+from server.bridge_client import UnixSocketBridge
 
 DISCOVER_TIMEOUT_S = 60
 PAIR_TIMEOUT_S = 90
 LIST_TIMEOUT_S = 30 * 60
 COPY_TIMEOUT_S = 60 * 60
-
-
-class PhoneBridgeError(Exception):
-    def __init__(self, status: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status = status
-        self.detail = detail
 
 
 class CameraRollFile(NamedTuple):
@@ -34,28 +26,8 @@ class CopiedFile(NamedTuple):
     error: str | None
 
 
-class PhoneBridge:
-    def __init__(self, socket_path: Path) -> None:
-        self.socket_path = socket_path
-
-    async def _request(self, method: str, path: str, timeout: float, body: dict | None = None) -> Any:
-        transport = httpx.AsyncHTTPTransport(uds=str(self.socket_path))
-        try:
-            async with httpx.AsyncClient(
-                transport=transport, base_url="http://phone-bridge", timeout=timeout, trust_env=False
-            ) as client:
-                response = await client.request(method, path, json=body)
-        except httpx.TimeoutException as error:
-            raise PhoneBridgeError(504, "The phone service did not answer in time.") from error
-        except (httpx.TransportError, OSError) as error:
-            raise PhoneBridgeError(503, "The phone service is not running.") from error
-        if response.is_error:
-            try:
-                detail = response.json().get("detail")
-            except ValueError:
-                detail = None
-            raise PhoneBridgeError(response.status_code, detail if isinstance(detail, str) else "The phone service failed.")
-        return None if response.status_code == 204 else response.json()
+class PhoneBridge(UnixSocketBridge):
+    service_name = "phone service"
 
     async def devices(self) -> dict[str, Any]:
         return await self._request("GET", "/devices", DISCOVER_TIMEOUT_S)

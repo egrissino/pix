@@ -4,7 +4,7 @@ Pix can copy an iPhone's camera roll straight from the phone, with no iCloud and
 
 - Photos and videos arrive as normal uploads of the account that linked the phone: they count against its quota, follow the storage template, and are skipped if Pix already has the same file.
 - Pix never changes or deletes anything on the phone, and deleting a photo on the phone never removes it from Pix. A photo deleted in Pix is not copied again.
-- Pix copies what the phone keeps in its camera roll: originals as HEIC, JPEG and MOV, including Live Photo clips. Edits made in the Photos app are not included. Photos that only exist in iCloud ("Optimize iPhone Storage") are not on the phone and can't be copied this way.
+- Pix copies what the phone keeps in its camera roll: originals as HEIC, JPEG and MOV, including Live Photo clips. Edits made in the Photos app are not included. Photos that only exist in iCloud ("Optimize iPhone Storage") are not on the phone and can't be copied this way; download them with [iCloud Photos](icloud-download.md). If photos leave the phone for iCloud between backups, Pix notices and fetches them from iCloud when the account is signed in there.
 
 ## How it works
 

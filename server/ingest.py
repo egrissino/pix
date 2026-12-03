@@ -1,5 +1,8 @@
+import asyncio
+import errno
 import hashlib
 import os
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
@@ -42,6 +45,21 @@ def file_sha1(path: Path) -> bytes:
     return digest.digest()
 
 
+def move_file(source: Path, destination: Path) -> None:
+    try:
+        os.replace(source, destination)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        partial = destination.with_name(f".{destination.name}.part")
+        try:
+            shutil.copyfile(source, partial)
+            os.replace(partial, destination)
+        finally:
+            partial.unlink(missing_ok=True)
+        source.unlink()
+
+
 def as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
@@ -64,7 +82,7 @@ async def ingest_original(db: asyncpg.Pool, storage: Storage, owner_id: UUID, or
     extension = Path(original.file_name).suffix.lower()
     final_path = storage.original_path(owner_id, asset_id, extension)
     final_path.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(original.path, final_path)
+    await asyncio.to_thread(move_file, original.path, final_path)
     created_at = as_utc(original.created_at)
     try:
         async with db.acquire() as conn, conn.transaction():

@@ -6,7 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import StringConstraints
 
 from server.api.deps import CurrentAuth, Db, Jobs
-from server.phones import PhoneBridge, PhoneBridgeError
+from server.bridge_client import BridgeError
+from server.phones import PhoneBridge
 from server.schemas import CamelModel
 
 router = APIRouter(prefix="/phones", tags=["phones"])
@@ -66,13 +67,9 @@ def _phone_response(row: asyncpg.Record) -> dict:
         "lastBackupAt": _iso(row["last_backup_at"]),
         "lastBackupVia": row["last_backup_via"],
         "lastSeenAt": _iso(row["last_seen_at"]),
+        "gapSince": _iso(row["gap_since"]),
         "createdAt": row["created_at"].isoformat(),
     }
-
-
-def _bridge_failure(error: PhoneBridgeError) -> HTTPException:
-    status = error.status if error.status in (404, 409, 503, 504) else 502
-    return HTTPException(status_code=status, detail=error.detail)
 
 
 async def _owned_phone(db: asyncpg.Pool, auth: CurrentAuth, phone_id: UUID) -> asyncpg.Record:
@@ -92,8 +89,8 @@ async def list_phones(auth: CurrentAuth, db: Db) -> list[dict]:
 async def discover_phones(auth: CurrentAuth, db: Db, bridge: Bridge) -> dict:
     try:
         discovery = await bridge.devices()
-    except PhoneBridgeError as error:
-        raise _bridge_failure(error) from error
+    except BridgeError as error:
+        raise error.as_http() from error
     devices = discovery["devices"]
     linked = {
         _normalized(row["udid"]): row
@@ -122,8 +119,8 @@ async def link_phone(body: LinkPhone, auth: CurrentAuth, db: Db, bridge: Bridge)
         raise HTTPException(status_code=409, detail="This phone is linked to another account")
     try:
         device = await bridge.pair(body.udid)
-    except PhoneBridgeError as error:
-        raise _bridge_failure(error) from error
+    except BridgeError as error:
+        raise error.as_http() from error
     phone_id = await db.fetchval(
         "INSERT INTO phones (owner_id, udid, name, model, os_version, last_seen_at) "
         "VALUES ($1, $2, $3, $4, $5, now()) "
@@ -168,6 +165,6 @@ async def unlink_phone(phone_id: UUID, auth: CurrentAuth, db: Db, bridge: Bridge
         raise HTTPException(status_code=409, detail="Wait for the running backup to finish first")
     try:
         await bridge.forget(phone["udid"])
-    except PhoneBridgeError as error:
-        raise _bridge_failure(error) from error
+    except BridgeError as error:
+        raise error.as_http() from error
     await db.execute("DELETE FROM phones WHERE id = $1", phone_id)
