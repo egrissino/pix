@@ -10,6 +10,7 @@ x-app: &app
     - media:/data
     - ./models:/app/models:ro
     - ${EXTERNAL_LIBRARY_PATH:-./external}:/external:ro
+    - phone-bridge:/run/pix-phones
   depends_on:
     - database
     - redis
@@ -26,6 +27,21 @@ services:
   worker:
     <<: *app
     command: ["arq", "server.worker.WorkerSettings"]
+
+  phones:
+    image: pix:latest
+    command: ["uvicorn", "server.phone_bridge:app", "--uds", "/run/pix-phones/bridge.sock"]
+    network_mode: host
+    environment:
+      PIX_MEDIA_LOCATION: /data
+    volumes:
+      - media:/data
+      - phone-bridge:/run/pix-phones
+      - phone-pairings:/pairings
+      - ${USBMUXD_SOCKET:-/var/run/usbmuxd}:/var/run/usbmuxd
+    depends_on:
+      - server
+    restart: unless-stopped
 
   database:
     image: pgvector/pgvector:pg17
@@ -44,6 +60,8 @@ services:
 volumes:
   media: {}
   pgdata: {}
+  phone-bridge: {}
+  phone-pairings: {}
 
 networks:
   proxy:

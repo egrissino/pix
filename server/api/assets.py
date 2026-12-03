@@ -1,9 +1,8 @@
 import asyncio
 import binascii
 import hashlib
-import os
 from base64 import b64decode
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, BinaryIO, Literal
 from uuid import UUID, uuid4
@@ -16,6 +15,7 @@ from pydantic import Field
 from server.access import Requester, readable_asset_clause
 from server.api.deps import CurrentAuth, CurrentRequester, Db, Jobs, StorageDep
 from server.db import Params
+from server.ingest import OriginalFile, QuotaExceeded, ingest_original
 from server.lifecycle import purge_assets, schedule_file_deletion
 from server.media.types import media_type_for
 from server.schemas import ASSET_COLUMNS, EXIF_COLUMNS, CamelModel, Visibility, asset_response
@@ -68,10 +68,6 @@ def _decode_checksum(value: str) -> bytes | None:
         return None
 
 
-def _as_utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
-
-
 def _copy_and_hash(source: BinaryIO, destination: Path) -> tuple[bytes, int]:
     digest = hashlib.sha1(usedforsecurity=False)
     size = 0
@@ -114,12 +110,6 @@ def _file_or_404(storage: Storage, relative_path: str | None) -> Path:
     return path
 
 
-async def _existing_duplicate(db: asyncpg.Pool, owner_id: UUID, checksum: bytes) -> UUID | None:
-    return await db.fetchval(
-        "SELECT id FROM assets WHERE owner_id = $1 AND checksum = $2 AND library_id IS NULL", owner_id, checksum
-    )
-
-
 def shared_asset_response(row: asyncpg.Record, requester: Requester, *, with_exif: bool) -> dict:
     response = asset_response(row, with_exif=with_exif)
     if requester.share and not requester.share.show_metadata:
@@ -150,36 +140,24 @@ async def upload_asset(
     temp_path = storage.temp_dir / f"{uuid4().hex}{extension}"
     try:
         checksum, size = await asyncio.to_thread(_copy_and_hash, asset_data.file, temp_path)
-        if duplicate_id := await _existing_duplicate(db, auth.user_id, checksum):
-            response.status_code = 200
-            return {"id": str(duplicate_id), "status": "duplicate"}
-
-        quota = auth.user["quota_size_bytes"]
-        if quota is not None and auth.user["quota_usage_bytes"] + size > quota:
-            raise HTTPException(status_code=400, detail="Quota has been exceeded")
-
-        asset_id = uuid4()
-        final_path = storage.original_path(auth.user_id, asset_id, extension)
-        final_path.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(temp_path, final_path)
-        created_at = _as_utc(file_created_at)
+        original = OriginalFile(
+            path=temp_path,
+            checksum=checksum,
+            size=size,
+            file_name=file_name,
+            media_type=media_type,
+            created_at=file_created_at,
+            modified_at=file_modified_at,
+            device_id=device_id,
+            device_asset_id=device_asset_id,
+        )
         try:
-            async with db.acquire() as conn, conn.transaction():
-                await conn.execute(
-                    "INSERT INTO assets (id, owner_id, type, original_path, original_file_name, mime_type, checksum, "
-                    "file_size, device_asset_id, device_id, file_created_at, file_modified_at, taken_at, local_date_time) "
-                    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $13)",
-                    asset_id, auth.user_id, media_type.asset_type, storage.relative(final_path), file_name,
-                    media_type.mime_type, checksum, size, device_asset_id, device_id, created_at,
-                    _as_utc(file_modified_at), created_at.astimezone(UTC).replace(tzinfo=None),
-                )
-                await conn.execute(
-                    "UPDATE users SET quota_usage_bytes = quota_usage_bytes + $2 WHERE id = $1", auth.user_id, size
-                )
-        except asyncpg.UniqueViolationError:
-            final_path.unlink(missing_ok=True)
+            asset_id, created = await ingest_original(db, storage, auth.user_id, original)
+        except QuotaExceeded as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        if not created:
             response.status_code = 200
-            return {"id": str(await _existing_duplicate(db, auth.user_id, checksum)), "status": "duplicate"}
+            return {"id": str(asset_id), "status": "duplicate"}
     finally:
         temp_path.unlink(missing_ok=True)
         await asset_data.close()

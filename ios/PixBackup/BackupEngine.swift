@@ -79,9 +79,10 @@ final class BackupEngine: ObservableObject {
             for index in 0..<fetch.count {
                 identifiers.append(fetch.object(at: index).localIdentifier)
             }
+            let total = identifiers.count
             let backedUp = ledger.countBackedUp(among: identifiers)
             await MainActor.run { [weak self] in
-                self?.libraryCount = identifiers.count
+                self?.libraryCount = total
                 self?.backedUpCount = backedUp
             }
         }

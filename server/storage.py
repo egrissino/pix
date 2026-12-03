@@ -11,6 +11,7 @@ class Storage:
     def __init__(self, root: Path, external_roots: list[Path] | None = None) -> None:
         self.root = root.resolve()
         self.temp_dir = self.root / "tmp"
+        self.phone_staging_dir = self.temp_dir / "phones"
         self.external_roots = [path.resolve() for path in external_roots or []]
 
     def is_external(self, path: Path) -> bool:

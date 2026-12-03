@@ -4,7 +4,7 @@ from typing import Any
 from arq import cron, func
 from arq.connections import RedisSettings
 
-from server import jobs
+from server import jobs, phone_backup
 from server.config import get_settings
 from server.db import create_pool, migrate
 from server.egress import install_egress_guard
@@ -16,6 +16,7 @@ VIDEO_ENCODE_TIMEOUT_S = 6 * 60 * 60
 IMAGE_JOB_TIMEOUT_S = 10 * 60
 MAINTENANCE_TIMEOUT_S = 60 * 60
 LIBRARY_SCAN_TIMEOUT_S = 12 * 60 * 60
+PHONE_BACKUP_TIMEOUT_S = 24 * 60 * 60
 
 settings = get_settings()
 if settings.egress_guard:
@@ -50,10 +51,13 @@ class WorkerSettings:
         func(jobs.scan_all_libraries, timeout=MAINTENANCE_TIMEOUT_S),
         func(jobs.delete_files, timeout=MAINTENANCE_TIMEOUT_S),
         func(jobs.delete_user, timeout=MAINTENANCE_TIMEOUT_S),
+        func(phone_backup.backup_phone, timeout=PHONE_BACKUP_TIMEOUT_S, max_tries=1),
+        func(phone_backup.backup_phones_over_wifi, timeout=MAINTENANCE_TIMEOUT_S),
     ]
     cron_jobs = [
         cron(jobs.purge_trash, hour={3}, minute={15}, timeout=MAINTENANCE_TIMEOUT_S),
         cron(jobs.scan_all_libraries, hour={2}, minute={30}, timeout=MAINTENANCE_TIMEOUT_S),
+        cron(phone_backup.backup_phones_over_wifi, minute={20}, timeout=MAINTENANCE_TIMEOUT_S),
     ]
     on_startup = startup
     on_shutdown = shutdown

@@ -1,6 +1,5 @@
 import asyncio
 import fnmatch
-import hashlib
 import os
 import shutil
 import tempfile
@@ -14,6 +13,7 @@ import asyncpg
 
 from server.db import Params
 from server.events import publish_event
+from server.ingest import file_sha1
 from server.lifecycle import purge_assets
 from server.live_photos import link_live_photo
 from server.media import metadata, video
@@ -26,7 +26,6 @@ from server.storage_template import candidate_paths, clean_component, render_rel
 from server.system_config import load_config
 
 ASSET_JOB_COLUMNS = "id, owner_id, type, mime_type, original_path, file_created_at, library_id"
-HASH_CHUNK_BYTES = 1024 * 1024
 LIBRARY_INSERT_BATCH = 200
 USER_STORAGE_FOLDERS = ("upload", "thumbs", "encoded-video")
 
@@ -193,14 +192,6 @@ async def apply_storage_template(ctx: dict[str, Any], asset_id: str) -> None:
     current.unlink(missing_ok=True)
 
 
-def _sha1(path: Path) -> bytes:
-    digest = hashlib.sha1(usedforsecurity=False)
-    with path.open("rb") as source:
-        while chunk := source.read(HASH_CHUNK_BYTES):
-            digest.update(chunk)
-    return digest.digest()
-
-
 def _walk_library(roots: list[Path], exclusions: list[str]) -> dict[str, os.stat_result]:
     found: dict[str, os.stat_result] = {}
     for root in roots:
@@ -246,7 +237,7 @@ async def scan_library(ctx: dict[str, Any], library_id: str) -> dict[str, int]:
             stat = found[path]
             media_type = media_type_for(Path(path).suffix)
             try:
-                checksum = await asyncio.to_thread(_sha1, Path(path))
+                checksum = await asyncio.to_thread(file_sha1, Path(path))
             except OSError:
                 continue
             modified = _modified_at(stat)
@@ -267,7 +258,7 @@ async def scan_library(ctx: dict[str, Any], library_id: str) -> dict[str, int]:
             continue
         if row["file_modified_at"] != _modified_at(stat) or row["file_size"] != stat.st_size:
             try:
-                checksum = await asyncio.to_thread(_sha1, Path(path))
+                checksum = await asyncio.to_thread(file_sha1, Path(path))
             except OSError:
                 continue
             await db.execute(

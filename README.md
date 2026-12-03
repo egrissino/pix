@@ -5,7 +5,7 @@ A self-hosted photo and video library: a Python server plus a web UI written in 
 - **Server:** FastAPI + asyncpg + arq (Redis job queue). Images are processed with libvips, metadata is read with exiftool, and video is handled by ffmpeg. Smart search uses a CLIP model run with ONNX Runtime and stored in Postgres with pgvector.
 - **Web UI:** static ES modules and CSS in `static/`, served by the same server. There is no Node, no npm and no bundler.
 - **Single origin:** every page, script, style and image comes from the server itself. Every response carries `Content-Security-Policy: default-src 'self'`.
-- **No outbound connections:** the server and worker refuse any network connection or DNS lookup except to their own Postgres and Redis (`server/egress.py`).
+- **No outbound connections:** the server and worker refuse any network connection or DNS lookup except to their own Postgres and Redis (`server/egress.py`). The optional `phones` container, which copies photos from iPhones, may connect only to local-network and link-local addresses.
 
 ## Features
 
@@ -20,6 +20,7 @@ A self-hosted photo and video library: a Python server plus a web UI written in 
 - Search by file name and metadata, plus smart search by description ("dog on a beach")
 - Admin: users and quotas, job status and reprocessing, settings, statistics
 - Account: profile, password, API keys, signed-in devices
+- iPhone backup without iCloud or an app: link the phone once over USB, then new photos are copied over Wi-Fi every hour ([docs/iphone-backup.md](docs/iphone-backup.md))
 
 ## Run
 
@@ -43,6 +44,7 @@ Settings are read from the `.env` file next to `docker-compose.yml` (see `.env.e
 | `PROXY_NETWORK` | none, required | Existing Docker network of the reverse proxy. `pix-server` joins it. |
 | `DB_PASSWORD` | `pix` | Postgres password. The database is only reachable inside the compose network. |
 | `EXTERNAL_LIBRARY_PATH` | `./external` | Host folder mounted read-only at `/external`. External libraries can only import from inside it. |
+| `USBMUXD_SOCKET` | `/var/run/usbmuxd` | Host's usbmuxd socket, used by the `phones` container for USB. See [docs/iphone-backup.md](docs/iphone-backup.md). |
 
 ### Smart search model
 
@@ -57,12 +59,12 @@ docker-compose restart server worker
 
 For HTTPS on the LAN with a private certificate authority, see [docs/lan-https-setup.md](docs/lan-https-setup.md).
 
-To back up an iPhone's library automatically, build the app in [ios/](ios/README.md). To bring in iCloud Photos through a Mac, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
+To back up an iPhone over USB and Wi-Fi without an app, see [docs/iphone-backup.md](docs/iphone-backup.md). To back up with the iPhone app instead, build it in [ios/](ios/README.md). To bring in iCloud Photos through a Mac, see [docs/icloud-sync-setup.md](docs/icloud-sync-setup.md).
 
 ## Layout
 
 ```
-docker-compose.yml    server, worker, Postgres (pgvector) and Valkey
+docker-compose.yml    server, worker, phone bridge, Postgres (pgvector) and Valkey
 Dockerfile            image for the server and worker
 requirements.txt      Python dependencies
 server/               server package
@@ -72,10 +74,12 @@ server/               server package
   migrations/           SQL migrations, applied in order at startup
   jobs.py, worker.py    background jobs (arq)
   egress.py             outbound-connection guard
+  phone_bridge.py       iPhone USB/Wi-Fi access, run as the `phones` container
+  phone_backup.py       phone backup jobs
   storage_template.py   date-based folder layout for originals
   security.py           CSP and security headers
 static/               web UI (index.html, css/, js/)
-scripts/              smart-search model download
+scripts/              smart-search model download, iPhone Wi-Fi test tool
 docs/                 setup guides
 ios/                  iPhone backup app (Swift, see ios/README.md)
 models/               CLIP model files

@@ -7,8 +7,8 @@ COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 RUN useradd --system --uid 1000 --create-home pix 
-RUN mkdir -p /data /external 
-RUN chown pix:pix /data
+RUN mkdir -p /data /external /pairings /run/pix-phones
+RUN chown pix:pix /data /pairings /run/pix-phones
 
 ENV PYTHONPATH=/app
 ENV PYTHONDONTWRITEBYTECODE=1

@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     model_dir: Path = PACKAGE_DIR.parent / "models"
     clip_model: str = "ViT-B-32__openai"
     ml_threads: int = 4
+    phone_bridge_socket: Path = Path("/run/pix-phones/bridge.sock")
+    phone_pairings: Path = Path("/pairings")
 
     @property
     def clip_model_dir(self) -> Path:

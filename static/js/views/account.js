@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { confirmDialog, field, formDialog, showLinkDialog } from '../dialogs.js';
 import { h } from '../dom.js';
 import { pageHeader } from './pages.js';
+import { PhonesSection } from './phones.js';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -32,6 +33,7 @@ export class AccountPage {
     this.onUserChanged = onUserChanged;
     this.keys = h('ul', { class: 'plain-list' });
     this.sessions = h('ul', { class: 'plain-list' });
+    this.phones = new PhonesSection();
     const profile = inlineForm([field('Name', h('input', { name: 'name', value: user.name, required: true }))], 'Save', async (data) => {
       const updated = await api('/users/me', { method: 'PUT', body: { name: data.get('name') } });
       this.onUserChanged(updated);
@@ -52,13 +54,18 @@ export class AccountPage {
       h('p', { class: 'muted' }, user.email),
       section('Profile', profile),
       section('Password', password, h('p', { class: 'muted' }, 'Changing your password signs out your other devices.')),
+      section('Phone backup', this.phones.element),
       section('API keys', h('div', { class: 'toolbar' }, newKey), this.keys),
       section('Devices', this.sessions),
     );
   }
 
   async start() {
-    await Promise.all([this.loadKeys(), this.loadSessions()]);
+    await Promise.all([this.loadKeys(), this.loadSessions(), this.phones.start()]);
+  }
+
+  destroy() {
+    this.phones.destroy();
   }
 
   async loadKeys() {

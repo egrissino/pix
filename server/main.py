@@ -16,6 +16,7 @@ from server.api import (
     auth,
     keys_and_sessions,
     libraries,
+    phones,
     search,
     server,
     shared_links,
@@ -28,6 +29,7 @@ from server.config import Settings, get_settings
 from server.db import create_pool, migrate
 from server.egress import install_egress_guard
 from server.ml.clip import ClipModel
+from server.phones import PhoneBridge
 from server.security import SecurityHeadersMiddleware
 from server.socket_hub import SocketHub
 from server.static_files import AppStaticFiles
@@ -63,10 +65,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Pix", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.hub = hub
     app.state.clip = ClipModel(settings.clip_model_dir, settings.ml_threads)
+    app.state.phones = PhoneBridge(settings.phone_bridge_socket)
     app.add_middleware(SecurityHeadersMiddleware)
 
     api = APIRouter(prefix="/api")
-    for module in (server, auth, users, keys_and_sessions, assets, trash, timeline, albums, shared_links, search, admin, libraries):
+    for module in (server, auth, users, keys_and_sessions, assets, trash, timeline, albums, shared_links, search, admin, libraries, phones):
         api.include_router(module.router)
 
     @api.websocket("/socket")
