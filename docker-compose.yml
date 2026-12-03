@@ -28,19 +28,36 @@ services:
     <<: *app
     command: ["arq", "server.worker.WorkerSettings"]
 
+  usbmuxd:
+    image: pix:latest
+    user: root
+    command: ["usbmuxd", "--foreground"]
+    network_mode: host
+    device_cgroup_rules:
+      - "c 189:* rmw"
+    volumes:
+      - usbmuxd:/run
+      - usbmuxd-lockdown:/var/lib/lockdown
+      - /dev/bus/usb:/dev/bus/usb
+      - /run/udev:/run/udev:ro
+    depends_on:
+      - server
+    restart: unless-stopped
+
   phones:
     image: pix:latest
     command: ["uvicorn", "server.phone_bridge:app", "--uds", "/run/pix-phones/bridge.sock"]
     network_mode: host
     environment:
       PIX_MEDIA_LOCATION: /data
+      USBMUXD_SOCKET_ADDRESS: /usbmuxd/usbmuxd
     volumes:
       - media:/data
       - phone-bridge:/run/pix-phones
       - phone-pairings:/pairings
-      - ${USBMUXD_SOCKET:-/var/run/usbmuxd}:/var/run/usbmuxd
+      - usbmuxd:/usbmuxd:ro
     depends_on:
-      - server
+      - usbmuxd
     restart: unless-stopped
 
   database:
@@ -62,6 +79,8 @@ volumes:
   pgdata: {}
   phone-bridge: {}
   phone-pairings: {}
+  usbmuxd: {}
+  usbmuxd-lockdown: {}
 
 networks:
   proxy:

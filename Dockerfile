@@ -1,7 +1,7 @@
 FROM python:3.12-slim-bookworm
 
 RUN apt-get update
-RUN apt-get install -y --no-install-recommends libvips42 libimage-exiftool-perl ffmpeg
+RUN apt-get install -y --no-install-recommends libvips42 libimage-exiftool-perl ffmpeg usbmuxd
 
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt

@@ -8,44 +8,22 @@ Pix can copy an iPhone's camera roll straight from the phone, with no iCloud and
 
 ## How it works
 
-The `phones` container is the only part of Pix that talks to phones. It runs on the host's network so it can see phones on Wi-Fi, and uses the host's `usbmuxd` for USB. It may only connect to local-network and link-local addresses, and it listens only on a Unix socket in the `phone-bridge` volume, so it can't be reached from the network. The server and worker reach it through that socket and keep their usual no-outbound-connections guard.
+The `phones` container is the only part of Pix that talks to phones. It runs on the host's network so it can see phones on Wi-Fi, and reaches USB phones through the `usbmuxd` container, which runs Pix's own copy of usbmuxd with access to the host's USB devices and shares its socket through the `usbmuxd` volume. It may only connect to local-network and link-local addresses, and it listens only on a Unix socket in the `phone-bridge` volume, so it can't be reached from the network. The server and worker reach it through that socket and keep their usual no-outbound-connections guard.
 
 Pairings live in the `phone-pairings` volume. A pairing grants full access to the phone's camera roll; treat the volume like a password.
 
 ## Host setup (once)
 
-The Pix host needs `usbmuxd`, kept running all the time. Its stock service stops when no phone is plugged in, which breaks the socket the `phones` container uses.
+The `usbmuxd` container needs the host's USB phones to itself, so the host must not run its own usbmuxd:
 
 ```sh
-sudo apt install usbmuxd
-sudo systemctl edit usbmuxd
-```
-
-In the editor, add:
-
-```
-[Unit]
-Before=docker.service
-
-[Service]
-ExecStart=
-ExecStart=/usr/sbin/usbmuxd --user usbmux --foreground
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Then:
-
-```sh
-sudo systemctl enable --now usbmuxd
-ls -l /var/run/usbmuxd
+sudo systemctl revert usbmuxd
+sudo systemctl disable --now usbmuxd
+sudo systemctl mask usbmuxd
 docker-compose up -d --build
 ```
 
-`ls` should show a socket (`srw-rw-rw-`). If `/var/run/usbmuxd` was missing when the containers started, Docker creates an empty folder there instead; fix it with `docker-compose stop phones && sudo rmdir /var/run/usbmuxd && sudo systemctl restart usbmuxd && docker-compose up -d`.
-
-If the host's usbmuxd socket is somewhere else, set `USBMUXD_SOCKET` in `.env`.
+`systemctl revert` only matters if you added an override to the host's usbmuxd service earlier; it's harmless otherwise. Masking stops udev from starting the host's usbmuxd when a phone is plugged in. `docker-compose logs usbmuxd` should show `Initialization complete`, and a line for the phone once it's plugged in.
 
 ## Link a phone
 
@@ -62,7 +40,8 @@ Turning off **Back up new photos over Wi-Fi automatically** stops the hourly run
 | Message | Meaning |
 | --- | --- |
 | The phone service is not running. | The `phones` container is down: `docker-compose logs phones`. |
-| The phone is not connected by USB. | Plug it in, unlock it, and check `ls -l /var/run/usbmuxd` on the host. |
+| The phone is not connected by USB. | Plug it in, unlock it, and check `docker-compose logs usbmuxd` for the phone. |
+| USB: cannot reach usbmuxd … | The `usbmuxd` container is down or restarting: `docker-compose logs usbmuxd`. If it reports the device busy, the host's own usbmuxd is running; see Host setup. |
 | The phone is not reachable over Wi-Fi. | It's asleep, on another network, or the Wi-Fi switched off. Hourly runs show this quietly and try again; plug the phone in to charge on the same Wi-Fi. |
 | The phone no longer trusts this server. | The pairing was reset on the phone (Settings › General › Transfer or Reset › Reset Location & Privacy). Remove and link it again over USB. |
 

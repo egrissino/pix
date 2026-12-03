@@ -255,23 +255,13 @@ def _error_text(error: BaseException) -> str:
 
 async def _discover_usb(problems: list[str]) -> list[dict[str, Any]]:
     socket_path = os.environ.get("USBMUXD_SOCKET_ADDRESS") or usbmux.USBMUXD_PIPE
-    if Path(socket_path).is_dir():
-        problems.append(
-            f"USB: {socket_path} is a folder, not the usbmuxd socket. usbmuxd was not running when the "
-            "phones container started; see docs/iphone-backup.md."
-        )
-        return []
     try:
         devices = [device for device in await usbmux.list_devices() if device.is_usb]
-    except (PermissionError, ConnectionRefusedError) as error:
-        problems.append(
-            f"USB: {socket_path} in the phones container is an old copy, not the host's current usbmuxd socket "
-            f"({_error_text(error)}). usbmuxd was restarted after the container started; run "
-            "'docker-compose up -d --force-recreate phones' on the host."
-        )
-        return []
     except (PyMobileDevice3Exception, OSError) as error:
-        problems.append(f"USB: cannot reach usbmuxd at {socket_path} ({_error_text(error)}). Is usbmuxd running on the host?")
+        problems.append(
+            f"USB: cannot reach usbmuxd at {socket_path} ({_error_text(error)}). "
+            "Check 'docker-compose logs usbmuxd' on the host."
+        )
         return []
     if not devices:
         problems.append("USB: usbmuxd sees no phone. Check the cable carries data, and unlock the phone.")

@@ -44,7 +44,6 @@ Settings are read from the `.env` file next to `docker-compose.yml` (see `.env.e
 | `PROXY_NETWORK` | none, required | Existing Docker network of the reverse proxy. `pix-server` joins it. |
 | `DB_PASSWORD` | `pix` | Postgres password. The database is only reachable inside the compose network. |
 | `EXTERNAL_LIBRARY_PATH` | `./external` | Host folder mounted read-only at `/external`. External libraries can only import from inside it. |
-| `USBMUXD_SOCKET` | `/var/run/usbmuxd` | Host's usbmuxd socket, used by the `phones` container for USB. See [docs/iphone-backup.md](docs/iphone-backup.md). |
 
 ### Smart search model
 
